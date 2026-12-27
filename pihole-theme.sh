@@ -28,8 +28,8 @@
 # ============================================================================
 set -u
 
-VERSION="1.2.1"
-TESTED_WEB="pi-hole/web master, commit fb699c4 (2026-10-17), Chart.js 4.5.1"
+VERSION="1.2.2"
+TESTED_WEB="pi-hole/web master as of 2026-12-27, Chart.js 4.5.1"
 MARKER="pihole-theme"
 STORE="${STORE:-/opt/pihole-theme}"
 CRON_FILE="${CRON_FILE:-/etc/cron.d/pihole-theme}"
@@ -233,7 +233,8 @@ EOF
 
 cmd_install() {
   need_root
-  local tdir f css="$CSS" slot="$SLOT"
+  local tdir f css="$CSS" slot="$SLOT" prev first=1
+  installed && first=0
   tdir="$(theme_dir)"
   mkdir -p "$STORE"
   # Copy the package files (theme, fonts, add-on) to the permanent directory
@@ -260,6 +261,12 @@ cmd_install() {
   cmd_write_status
 
   if command -v pihole-FTL > /dev/null 2>&1; then
+    # remember the theme selected so far - "restore" goes back to it. On an update of an
+    # installed theme the slot name itself says nothing, so the remembered value stays.
+    prev="$(pihole-FTL --config webserver.interface.theme 2> /dev/null)"
+    if echo "$prev" | grep -Eq '^[a-z0-9-]+$' && { [ "$first" = 1 ] || [ "$prev" != "$slot" ]; }; then
+      echo "$prev" > "$STORE/prev-theme"
+    fi
     if pihole-FTL --config webserver.interface.theme "$slot" > /dev/null 2>&1; then
       say "  [✓] Theme enabled (webserver.interface.theme = $slot)"
     else
@@ -400,12 +407,12 @@ cmd_brand() {
 }
 
 cmd_addons() {
-  need_root
+  case "${1:-}" in on | off) ;; *) die "usage: pihole-theme addons on|off" ;; esac
+  need_root; installed || die "theme is not installed — run 'install' first"
   local tdir; tdir="$(theme_dir)"
   case "${1:-}" in
     on) echo on > "$STORE/addons"; addons_apply "$tdir"; cmd_write_status; say "  [✓] Add-ons enabled (Ctrl+F5 in the browser)" ;;
     off) echo off > "$STORE/addons"; addons_remove "$tdir"; say "  [✓] Add-ons disabled: stock charts, no temperature or server status" ;;
-    *) die "usage: pihole-theme addons on|off" ;;
   esac
 }
 
@@ -486,17 +493,28 @@ cmd_write_status() {
 
 cmd_restore() {
   need_root
-  local tdir s="$SLOT"
+  local tdir s="$SLOT" prev
   tdir="$(theme_dir)"
+  # Nothing of the theme on this system (never installed, or already restored): leave
+  # everything alone - in particular the theme selected in Pi-hole.
+  if ! installed && ! is_ours "$tdir/$s.css" && [ ! -f "$CRON_FILE" ] && [ ! -e "$BIN_LINK" ] \
+    && ! grep -qs "$ADDON_MARK" "$(footer_lp "$tdir")" && ! grep -qs "$SCHEME_MARK" "$(header_lp "$tdir")"; then
+    say "  [i] The theme is not installed — nothing to restore"
+    return 0
+  fi
   if is_ours "$tdir/$s.css"; then
     if restore_slot "$tdir" "$s"; then say "  [✓] Original $s.css restored"
     else say "  [i] No backup of $s.css — the next 'pihole -up' will restore it"; fi
   fi
   addons_remove "$tdir"
   rm -f "$tdir"/lizard-*.woff2 "$CRON_FILE" "$BIN_LINK" "$STORE/active" "$STORE/.active.css"
-  if command -v pihole-FTL > /dev/null 2>&1 && pihole-FTL --config webserver.interface.theme default-auto > /dev/null 2>&1; then
-    say "  [✓] Theme set to default-auto"
+  # back to the theme selected before the installation (default-auto when it is not known)
+  prev="$(opt prev-theme default-auto)"
+  echo "$prev" | grep -Eq '^[a-z0-9-]+$' || prev="default-auto"
+  if command -v pihole-FTL > /dev/null 2>&1 && pihole-FTL --config webserver.interface.theme "$prev" > /dev/null 2>&1; then
+    say "  [✓] Theme set to $prev"
   fi
+  rm -f "$STORE/prev-theme"
   say "  [i] Package files and settings remain in $STORE (remove manually: sudo rm -rf $STORE)"
 }
 
@@ -572,7 +590,7 @@ cmd_doctor() {
 }
 
 case "${1:-}" in
-  install) cmd_install "${2:-}" ;;
+  install) [ $# -eq 1 ] || die "usage: pihole-theme.sh install (no further arguments)"; cmd_install ;;
   layout) cmd_layout "${2:-}" ;;
   set) cmd_set "${2:-}" "${3:-}" ;;
   brand) cmd_brand "${2:-}" ;;

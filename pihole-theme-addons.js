@@ -17,6 +17,12 @@
    file the themes work normally - with stock charts.
    ========================================================================== */
 
+/* Load guard: a second copy of this file on the same page (an old hook left next to a new
+   one, a browser extension, a userscript) must not build the tiles, the switch and the
+   observers a second time. Every module below starts by checking this flag. */
+var ptAddonsFirstRun = !window.ptAddonsLoaded;
+window.ptAddonsLoaded = true;
+
 /* --------------------------------------------------------------------------
    1. Charts
       - "Total queries": smooth area chart (bands with a gradient, guide line
@@ -36,6 +42,7 @@
    -------------------------------------------------------------------------- */
 (function () {
   "use strict";
+  if (!ptAddonsFirstRun) return;
 
   var Chart = window.Chart;
   if (!Chart || !Chart.register) return;
@@ -237,6 +244,7 @@
    -------------------------------------------------------------------------- */
 (function () {
   "use strict";
+  if (!ptAddonsFirstRun) return;
 
   var $ = window.jQuery;
   if (!$) return;
@@ -317,6 +325,7 @@
    -------------------------------------------------------------------------- */
 (function () {
   "use strict";
+  if (!ptAddonsFirstRun) return;
 
   // URL from the web interface root (data-webhome, e.g. "/admin/"), not relative:
   // on two-level pages (/admin/groups/domains, /admin/settings/dns) a relative
@@ -407,6 +416,7 @@
    -------------------------------------------------------------------------- */
 (function () {
   "use strict";
+  if (!ptAddonsFirstRun) return;
 
   var menu = document.querySelector(".sidebar-menu");
   var sidebar = document.querySelector(".main-sidebar");
@@ -457,12 +467,19 @@
   //  - the dashboard is the reference: sidebar bottom edge level with the box pointed to by
   //    --pt-sidebar-end (Query Types). The height measured there is remembered
   //    in the browser (localStorage) and used on the other pages;
-  //  - the sidebar is never taller than the window (otherwise the version tiles at the
-  //    bottom would be invisible) - then it has the window height, on the dashboard too;
+  //  - the common height is never more than the window height - then the sidebar has the
+  //    window height, on the dashboard too;
   //  - until something is remembered (first visit skipping the dashboard): window height;
-  //  - exception: when the menu needs more room (expanded Settings / Tools), the sidebar
-  //    grows to fit its content, so nothing has to be scrolled; it shrinks back to the
-  //    common height when the submenu is closed.
+  //  - the content always fits: when it needs more room than the common height (expanded
+  //    Settings / Tools, or a low window), the sidebar grows to its content, so the menu list
+  //    never has to be scrolled; it shrinks back when the submenu is closed;
+  //  - a sidebar taller than the window is pinned by its bottom edge instead of its top
+  //    edge: after scrolling the page a little, "Log out", the Dark / Light switch and the
+  //    version tiles come into view and stay there (pinned by the top edge they could be
+  //    reached only at the very end of the page).
+  // The content changes after the first measurement - the temperature and server status
+  // lines, the version tiles and the switch are added later, fonts load, the menu is
+  // collapsed - so the height is set again on each of those (see the observers below).
   var STORE_KEY = "pt-sidebar-height";
 
   function bucket() {
@@ -488,6 +505,7 @@
     var root = document.documentElement;
     var cs = getComputedStyle(sidebar);
     sidebar.style.minHeight = "";
+    sidebar.style.top = ""; // back to the stylesheet value, which the measurement below needs
     if (cs.position !== "sticky" || !document.querySelector(".wrapper")) {
       sidebar.style.height = "";
       root.classList.remove("pt-fixed-height");
@@ -510,10 +528,14 @@
     var height = Math.max(200, wanted ? Math.min(wanted, available) : available);
     // natural height of the content (status panel + menu + version tiles): measured with the
     // height unset; an expanded submenu makes it larger than the common height
+    // (the class first: without it the stylesheet caps the content at the window height)
+    root.classList.add("pt-fixed-height");
     sidebar.style.height = "";
     var natural = Math.ceil(sidebar.getBoundingClientRect().height);
-    sidebar.style.height = Math.max(height, natural) + "px";
-    root.classList.add("pt-fixed-height");
+    var fitted = Math.max(height, natural);
+    sidebar.style.height = fitted + "px";
+    // taller than the window: pin by the bottom edge (a negative sticky offset)
+    if (fitted > available) sidebar.style.top = Math.floor(window.innerHeight - gap - fitted) + "px";
   }
 
   function alignAll() {
@@ -523,13 +545,40 @@
   alignAll();
   window.addEventListener("resize", alignAll);
   window.addEventListener("load", alignAll);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(alignAll);
+
+  var inner = sidebar.querySelector(".sidebar");
+  var sub = null;
   if (window.ResizeObserver) {
     var content = document.querySelector(".content-wrapper");
     if (content) new ResizeObserver(alignAll).observe(content);
-    // submenus change size while they slide open or closed (the menu list itself does not:
-    // its size is bound by the sidebar height)
-    var sub = new ResizeObserver(alignAll);
-    Array.prototype.forEach.call(sidebar.querySelectorAll(".treeview-menu"), function (ul) { sub.observe(ul); });
+    // parts of the sidebar whose own size changes (the menu list itself does not: its size
+    // is bound by the sidebar height): submenus while they slide open or closed, and the
+    // Status box when the temperature and server status lines are added to it
+    sub = new ResizeObserver(alignAll);
+    Array.prototype.forEach.call(sidebar.querySelectorAll(".treeview-menu, .user-panel"), function (el) { sub.observe(el); });
+  }
+  if (window.MutationObserver) {
+    // blocks added to the sidebar later: the version tiles and the Dark / Light switch
+    if (inner) {
+      new MutationObserver(function (records) {
+        records.forEach(function (r) {
+          Array.prototype.forEach.call(r.addedNodes, function (n) {
+            if (n.nodeType === 1 && sub) sub.observe(n);
+          });
+        });
+        alignAll();
+      }).observe(inner, { childList: true });
+    }
+    // menu collapsed or expanded ("Toggle menu"): now, and once the slide has finished
+    var collapsed = document.body.classList.contains("sidebar-collapse");
+    new MutationObserver(function () {
+      var now = document.body.classList.contains("sidebar-collapse");
+      if (now === collapsed) return;
+      collapsed = now;
+      alignAll();
+      setTimeout(alignAll, 350);
+    }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   }
 })();
 
@@ -543,6 +592,7 @@
    -------------------------------------------------------------------------- */
 (function () {
   "use strict";
+  if (!ptAddonsFirstRun) return;
 
   // log page: the #output element with the pre-taillog class (detected by element, not by URL)
   var output = document.getElementById("output");
@@ -583,10 +633,11 @@
    -------------------------------------------------------------------------- */
 (function () {
   "use strict";
+  if (!ptAddonsFirstRun) return;
 
   var list = document.getElementById("versions");
   var side = document.querySelector(".main-sidebar > .sidebar");
-  if (!list || !side) return;
+  if (!list || !side || side.querySelector(".pt-versions")) return;
 
   var ICONS = { "Core": "fa-cube", "FTL": "fa-gears", "Web interface": "fa-display", "Docker Tag": "fa-box" };
   var RELEASES = {
@@ -648,6 +699,7 @@
    -------------------------------------------------------------------------- */
 (function () {
   "use strict";
+  if (!ptAddonsFirstRun) return;
 
   var file = document.getElementById("filename");
   var title = file && file.closest(".box-title");
@@ -681,6 +733,7 @@
    -------------------------------------------------------------------------- */
 (function () {
   "use strict";
+  if (!ptAddonsFirstRun) return;
 
   var pct = document.getElementById("percent_blocked");
   if (!pct) return;
@@ -714,6 +767,7 @@
    -------------------------------------------------------------------------- */
 (function () {
   "use strict";
+  if (!ptAddonsFirstRun) return;
 
   // dashboard counters and the badges in the sidebar menu (Groups, Clients, Domains, Lists)
   var ids = ["dns_queries", "blocked_queries", "gravity_size", "active_clients",
@@ -748,6 +802,7 @@
    -------------------------------------------------------------------------- */
 (function () {
   "use strict";
+  if (!ptAddonsFirstRun) return;
 
   var KEY = "pt-scheme";
   var side = document.querySelector(".main-sidebar > .sidebar");
@@ -771,8 +826,9 @@
   }
 
   // fallback for pages without the header.lp script (the attribute is then set here, late)
-  apply(stored());
-  if (!side) return;
+  var current = stored();
+  apply(current);
+  if (!side || side.querySelector(".pt-scheme")) return;
 
   var box = document.createElement("div");
   box.className = "pt-scheme";
@@ -788,12 +844,23 @@
     t.textContent = d[2];
     b.appendChild(i);
     b.appendChild(t);
-    if (stored() === d[0]) b.className = "on";
+    if (current === d[0]) b.className = "on";
     b.addEventListener("click", function () {
-      if (stored() === d[0]) return;
-      try { localStorage.setItem(KEY, d[0]); } catch (e) {}
+      if (current === d[0]) return;
+      current = d[0];
+      var saved = true;
+      try { localStorage.setItem(KEY, d[0]); } catch (e) { saved = false; }
       apply(d[0]);
-      location.reload();
+      if (saved) {
+        location.reload(); // the charts read their colours once, when they are created
+        return;
+      }
+      // Browser storage is blocked (privacy settings): the choice cannot be kept, so it is
+      // applied to this page view only - without it the switch did nothing at all.
+      Array.prototype.forEach.call(seg.querySelectorAll("button"), function (other) {
+        other.className = other.dataset.mode === current ? "on" : "";
+      });
+      box.title = "Browser storage is blocked - the choice lasts until the page is reloaded";
     });
     seg.appendChild(b);
   });

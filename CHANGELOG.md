@@ -1,5 +1,32 @@
 # pihole-lizard-theme — changelog
 
+## 1.2.2 — 2026-12-27
+
+Fixes from an audit of every page in the dark theme and the five light palettes.
+
+- Sidebar: on pages with an expanded submenu (Settings, Tools) the height was measured
+  before the temperature and server status lines, the version tiles and the Dark / Light
+  switch were added, so the menu list scrolled and cut off its last entries. The height is
+  now set again whenever the content of the sidebar changes, after the fonts have loaded and
+  when the menu is collapsed or expanded.
+- Sidebar taller than the window (a low window, or an expanded submenu): it is pinned by its
+  bottom edge, so "Log out", the Dark / Light switch and the version tiles come into view
+  after scrolling a little; before, they could be reached only at the very end of the page.
+- Collapsed menu: no empty bordered square next to "Settings" and "Tools" in the fly-out;
+  the Dark / Light switch sits directly above the version tiles.
+- Light palettes: readable text in error and info notifications (were 1.7–2.2 : 1) and in
+  the line numbers of the static DHCP leases field (was 2.3 : 1).
+- The counter of diagnosis messages next to "Tools" (white on orange, 2.6 : 1) uses the
+  theme's pill notation; the close button of notifications is visible.
+- The search field of tables no longer sticks out of its box around 768 px; the description
+  next to the "Pi-hole diagnosis" title is plain text instead of two lines of small capitals.
+- Add-on: loading the script twice no longer builds a second set of tiles and switches; with
+  browser storage blocked the Dark / Light switch works for the current page view.
+- Installer: `addons on|off` on a system without the theme reports that it is not installed
+  (it printed a shell error and "enabled"); `restore` goes back to the theme that was selected
+  before the installation instead of always `default-auto`, and changes nothing when the
+  theme is not installed; `install` rejects extra arguments.
+
 ## 1.2.1 — 2026-11-23
 
 - The browser favicon is no longer replaced; Pi-hole's own icons are used again. The icon

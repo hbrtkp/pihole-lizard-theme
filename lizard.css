@@ -356,6 +356,12 @@ body:not(.sidebar-collapse) .sidebar-menu > li > a {
   border: 1px solid var(--lz-border);
   color: var(--lz-text);
 }
+/* ...but the badge container is a span too: it holds the counters of "Domains" and "Lists",
+   and nothing visible for "Settings" and "Tools" - there the rule above drew an empty square */
+.sidebar-mini.sidebar-collapse .sidebar-menu > li:hover > a > span.pull-right-container {
+  background-color: transparent;
+  border: 0;
+}
 
 /* ==========================================================================
    Statistics tiles = the guide's "stat-card" cards
@@ -653,6 +659,17 @@ td.highlight {
   border-radius: 6px;
   color: var(--lz-text);
   font-family: var(--lz-mono);
+}
+/* search field: in the monospaced font the 20-character field is wider than in stock Pi-hole;
+   with the label's nowrap it stuck out of the box around 768 px. Now it may shrink. */
+div.dataTables_wrapper div.dataTables_filter label {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+}
+div.dataTables_wrapper div.dataTables_filter input {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 .datatable-bt,
 .datatable-bt:active,
@@ -975,6 +992,16 @@ select:-webkit-autofill {
   border-color: rgba(210, 153, 34, 0.4) !important;
   color: var(--lz-amber) !important;
 }
+/* Pi-hole's counter of diagnosis messages (next to "Tools", and on the menu button of the
+   top bar on phones): stock is white on orange (2.6 : 1). Same notation as .label-warning;
+   an inset shadow instead of a border, so the size Pi-hole positions it by does not change. */
+.warning-count {
+  background: var(--lz-amber-dim);
+  box-shadow: inset 0 0 0 1px rgba(210, 153, 34, 0.4);
+  color: var(--lz-amber);
+  font-family: var(--lz-mono);
+  font-weight: 600;
+}
 .label-danger {
   background-color: var(--lz-red-dim) !important;
   border-color: rgba(248, 81, 73, 0.4) !important;
@@ -1025,6 +1052,17 @@ select:-webkit-autofill {
 .callout h4,
 .alert h4 {
   color: inherit;
+}
+/* close button of a notification: AdminLTE's ".alert .close" (black, opacity 0.2) beats the
+   plain ".close" rule, which left the cross nearly invisible */
+.alert .close {
+  color: inherit;
+  opacity: 0.85;
+  text-shadow: none;
+}
+.alert .close:hover,
+.alert .close:focus {
+  opacity: 1;
 }
 
 /* ==========================================================================
@@ -1450,6 +1488,15 @@ body:not(.sidebar-collapse) .user-panel > .info > span {
 .page-header > small,
 .content-header small {
   color: var(--lz-text2);
+}
+/* the description sits inside the title frame and inherited its uppercase, letter-spaced
+   notation - two lines of 11 px capitals on "Pi-hole diagnosis" */
+.page-header > small {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 1.45;
+  padding: 8px 0;
 }
 .badge {
   background-color: var(--lz-bg3);
@@ -2856,6 +2903,21 @@ html[data-lz-light] .has-error .control-label {
 html[data-lz-light] .has-error .form-control {
   border-color: var(--lz-red);
 }
+/* notifications and callouts: the dark theme writes the blue and red text colours directly,
+   and on the light tints they were 1.7-2.2 : 1 */
+html[data-lz-light] .alert-info,
+html[data-lz-light] .callout.callout-info {
+  color: var(--lz-blue) !important;
+}
+html[data-lz-light] .alert-danger,
+html[data-lz-light] .alert-error,
+html[data-lz-light] .callout.callout-danger {
+  color: var(--lz-red) !important;
+}
+/* line numbers of the static DHCP leases field: Pi-hole's #aaa is 2.3 : 1 on a light field */
+html[data-lz-light] .line-numbers {
+  color: var(--lz-text3);
+}
 html[data-lz-light] .log-cyan {
   color: #1b7c83;
 }
@@ -2949,6 +3011,11 @@ html[data-lz-light] .pt-versions > a.pt-update > b {
   body.sidebar-collapse .pt-scheme {
     flex-direction: column;
     margin: auto 6px 0;
+  }
+  /* the tiles follow the switch directly, as in the expanded menu (their own "auto" top
+     margin for the collapsed mode left the switch floating in the middle of the free space) */
+  body.sidebar-collapse .pt-scheme + .pt-versions {
+    margin-top: 7px;
   }
 }
 
